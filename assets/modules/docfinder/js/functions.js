@@ -2,323 +2,310 @@
 // :: Doc Finder
 // ----------------------------------------------------------------
 //
-// 	Short Description:
-//         Ajax powered search and replace for the manager.
+//  Ajax powered search and replace for the manager.
 //
-//   Version:
-//         1.6.1
+//  Runs inside the evolution-jp 1.3+ manager shell. The shell re-runs this
+//  file every time the module is opened (it never fires DOMContentLoaded),
+//  so everything lives in one IIFE and the page calls DocFinder.init()
+//  after its markup. No library is needed: plain DOM, fetch and the
+//  shell's WebFXTabPane.
 //
-//   Created by:
-// 	    Bogdan Günther (http://www.medianotions.de - bg@medianotions.de)
-//
-//
-// ----------------------------------------------------------------
-// :: Copyright & Licencing
-// ----------------------------------------------------------------
-//
-//   GNU General Public License (GPL - http://www.gnu.org/copyleft/gpl.html)
-//
+//  Created by Bogdan Günther (http://www.medianotions.de)
+//  GNU General Public License (GPL - http://www.gnu.org/copyleft/gpl.html)
 //
 
-// define global parameters
-let ajaxRequest, delay, timer, oldSearchstring;
-let time = 0;
+var DocFinder = (function () {
+    "use strict";
 
-window.addEvent("load", function () {
-    // check search string and set submit buttons
-    triggerSubmitButtons();
+    var form = null;
+    var request = null; // AbortController of the running search
+    var timer = null;
+    var time = 0;
 
-    // init date pickers
-    new vlaDatePicker("createdon_start", {
-        style: "apple_widget",
-        offset: { x: 3, y: -1 },
-        separator: "-",
-        filePath: module_url + "js/vlaCal.v2/inc/",
-    });
-
-    new vlaDatePicker("createdon_end", {
-        style: "apple_widget",
-        offset: { x: 3, y: -1 },
-        separator: "-",
-        filePath: module_url + "js/vlaCal.v2/inc/",
-    });
-
-    new vlaDatePicker("editedon_start", {
-        style: "apple_widget",
-        offset: { x: 3, y: -1 },
-        separator: "-",
-        filePath: module_url + "js/vlaCal.v2/inc/",
-    });
-
-    new vlaDatePicker("editedon_end", {
-        style: "apple_widget",
-        offset: { x: 3, y: -1 },
-        separator: "-",
-        filePath: module_url + "js/vlaCal.v2/inc/",
-    });
-
-    // get searchstring
-    oldSearchstring = $("searchstring").value;
-
-    // catch submit
-    $("docfinder").addEvent("submit", function (e) {
-        new Event(e).stop();
-        $("replace_mode").value = 0;
-        startAjaxSearch();
-    });
-
-    // catch submit button
-    $("submit_search").addEvent("click", function (e) {
-        new Event(e).stop();
-        $("replace_mode").value = 0;
-        startAjaxSearch();
-    });
-
-    // catch replace button
-    $("submit_replace").addEvent("click", function (e) {
-        new Event(e).stop();
-        $("replace_mode").value = 1;
-        startAjaxSearch();
-    });
-
-    // cancel search and AJAX search request
-    $("cancel_search").addEvent("click", function (e) {
-        new Event(e).stop();
-
-        // clear delay and AJAX request
-        if (delay) $clear(delay);
-        if (ajaxRequest) ajaxRequest.cancel();
-
-        // hide AJAX load inidcator
-        $("ajax_load_indicator").setStyles("display: none;");
-
-        // set text to results container and show it
-        $("results_container").setText("Search canceled.");
-        $("results_container").setStyles("display: inline;");
-
-        // stop timer
-        $clear(timer);
-        time = 0;
-
-        // set results info
-        $("results_info").setText("0");
-    });
-
-    // toggle search field text
-    function toggleRegExpSearch() {
-        if ($("regular_expression").getValue() == false) $("search_field_text").setText("String search:");
-        else $("search_field_text").setText("RegExp search:");
+    function el(id) {
+        return document.getElementById(id);
     }
 
-    // catch event for regular_expression
-    $("regular_expression").addEvent("click", function (e) {
-        e = new Event(e);
-        toggleRegExpSearch();
-    });
+    function msg(name) {
+        return (form && form.getAttribute("data-msg-" + name)) || "";
+    }
 
-    // set search field text when page loads
-    if ($("regular_expression").getValue() == "on") toggleRegExpSearch();
-});
+    function show(id, display) {
+        var node = el(id);
+        if (node) node.style.display = display;
+    }
 
-// perform AJAX request
-const startAjaxSearch = function () {
-    if ($("searchstring").value == "") return;
+    function setText(id, text) {
+        var node = el(id);
+        if (node) node.textContent = text;
+    }
 
-    // check if this a replace
-    if ($("replace_mode").value == 1) {
-        let infoText;
-        // abort if regular expressions are on
-        if ($("regular_expression").getValue() == "on")
-            infoText = "The replace function can not be combinded with regular expressions.";
+    // POST the form (or the given fields) back to the module and get its raw output.
+    // X-Evo-Shell / ajax=pane make the core return the module's output alone,
+    // without wrapping it in the manager shell. csrf.js adds the X-CSRF-Token header.
+    function post(body, signal) {
+        var url = form.action + (form.action.indexOf("?") === -1 ? "?" : "&") + "ajax=pane";
+        return fetch(url, {
+            method: "POST",
+            body: body,
+            credentials: "same-origin",
+            headers: { "X-Requested-With": "XMLHttpRequest", "X-Evo-Shell": "1" },
+            signal: signal,
+        }).then(function (response) {
+            if (response.headers.get("X-Evo-Login") === "required") {
+                // the manager session has expired
+                window.location.reload();
+                throw new Error("login required");
+            }
+            return response.text().then(function (text) {
+                if (!response.ok) throw new Error(text || response.status + " " + response.statusText);
+                return text;
+            });
+        });
+    }
 
-        // abort if logical operators are used
-        if (
-            $("searchstring").value.test("AND") ||
-            $("searchstring").value.test("OR") ||
-            $("searchstring").value.test("NOT")
-        )
-            infoText = "The replace function can not be combined with logic operators.";
+    function triggerSubmitButtons() {
+        var submit = el("submit");
+        if (!submit) return;
+        var active = el("searchstring").value !== "";
+        submit.classList.toggle("submit_active", active);
+        submit.classList.toggle("submit_passive", !active);
+    }
 
-        // abort if the ALL operator is used
-        if ($("searchstring").value == "ALL")
-            infoText = "The replace function can not be combined with the ALL operator.";
+    function toggleRegExpLabel() {
+        setText("search_field_text", el("regular_expression").checked ? msg("regexp-search") : msg("string-search"));
+    }
 
-        // alert abort info, reset replace mode var and cancel function
-        if (infoText) {
-            alert(infoText);
-            $("replace_mode").value = 0;
-            return;
+    function stopTimer() {
+        if (timer) clearInterval(timer);
+        timer = null;
+        time = 0;
+    }
+
+    function startTimer() {
+        stopTimer();
+        show("time_info", "inline");
+        setText("time", "0");
+        timer = setInterval(function () {
+            if (!request || !form.isConnected) {
+                // finished, or the user left the page
+                if (request && !form.isConnected) request.abort();
+                stopTimer();
+                return;
+            }
+            time++;
+            setText("time", String(time / 10));
+        }, 100);
+    }
+
+    // check the replace request before sending it; returns false to abort
+    function confirmReplace() {
+        var search = el("searchstring").value;
+        var notice = "";
+        if (el("regular_expression").checked) notice = msg("replace-regexp");
+        if (/AND|OR|NOT/.test(search)) notice = msg("replace-operators");
+        if (search === "ALL") notice = msg("replace-all");
+        if (notice) {
+            window.alert(notice);
+            return false;
         }
-
-        // Ask user for confirmation
-        const confirmation = confirm(
-            "Replace all instances of “" + $("searchstring").value + "” with “" + $("replacestring").value + "”?",
+        return window.confirm(
+            msg("confirm-replace") + "\n\n“" + search + "” → “" + el("replacestring").value + "”",
         );
-        if (confirmation == false) {
-            $("replace_mode").value = 0;
-            return;
+    }
+
+    function startSearch(replace) {
+        if (el("searchstring").value === "") return;
+        if (replace && !confirmReplace()) return;
+
+        if (request) request.abort();
+        var controller = new AbortController();
+        request = controller;
+
+        el("replace_mode").value = replace ? "1" : "0";
+        el("checkform").value = "ajax_get_results";
+        el("update_session").value = "1";
+        var body = new FormData(form);
+        el("checkform").value = "load";
+        el("replace_mode").value = "";
+
+        setText("search_string", el("searchstring").value);
+        show("results_section", "block");
+        show("results_container", "none");
+        show("ajax_load_indicator", "block");
+        startTimer();
+
+        post(body, controller.signal)
+            .then(function (html) {
+                if (request !== controller) return;
+                showResults(html, replace);
+                updateHistory("search");
+                if (replace) updateHistory("replace");
+            })
+            .catch(function (error) {
+                if (request !== controller || error.name === "AbortError") return;
+                var container = el("results_container");
+                container.textContent = error.message;
+                container.style.display = "block";
+            })
+            .then(function () {
+                if (request === controller) request = null;
+                show("ajax_load_indicator", "none");
+            });
+    }
+
+    function showResults(html, replace) {
+        var container = el("results_container");
+        container.innerHTML = html;
+        container.style.display = "block";
+
+        var results = container.querySelector(".df-results");
+        var total = results ? parseInt(results.getAttribute("data-total"), 10) || 0 : 0;
+        var empty = results && results.getAttribute("data-empty") === "1";
+
+        setText("results_info", String(total));
+        show("results_string", empty ? "none" : "inline");
+        if (empty) show("time_info", "none");
+
+        var replaced = replace && results && results.getAttribute("data-replaced") === "1";
+        setText("replace_string", replaced ? el("replacestring").value : "");
+        show("replace_info", replaced ? "inline" : "none");
+
+        var pane = el("tabPaneResults");
+        if (pane && typeof WebFXTabPane === "function") new WebFXTabPane(pane);
+
+        if (el("sortable_tables").checked) {
+            container.querySelectorAll("table.grid").forEach(makeSortable);
+        }
+
+        if (replaced && total > 0 && window.EvoShell && typeof EvoShell.refresh === "function") {
+            // replaced page titles and so on: refresh the resource tree
+            EvoShell.refresh("tree");
         }
     }
 
-    // cancel old requests
-    if (ajaxRequest) ajaxRequest.cancel();
-
-    // stop old timer
-    if (timer) $clear(timer);
-    time = 0;
-
-    // start timer
-    $("time_info").setStyles("display: inline;");
-    $("time").setText("0");
-    timer = setTimer.periodical(100);
-
-    // hide old results table
-    if (window.ie7) $("results_container").setStyles("visibility: hidden;");
-    else $("results_container").setStyles("display: none;");
-
-    // show AJAX load inidcator
-    $("ajax_load_indicator").setStyles("display: block;");
-
-    // set recognition for ajax mode
-    $("checkform").value = "ajax_get_results";
-
-    // set update session recognition
-    $("update_session").value = 1;
-
-    // get search string
-    const searchstring = $("searchstring").getValue();
-
-    // set results string
-    if (searchstring) $("search_string").setText(searchstring);
-
-    // send form and update results
-    // Ensure CSRF token is included in the form
-    if (typeof csrf_token !== "undefined") {
-        $("csrf_token").value = csrf_token;
-    }
-    ajaxRequest = $("docfinder").send({
-        update: $("results_container"),
-        autoCancel: true,
-        evalScripts: true,
-        onComplete: function () {
-            // hide AJAX load inidcator
-            $("ajax_load_indicator").setStyles("display: none;");
-
-            // show results section and table
-            $("results_section").setStyles("display: block;");
-            $("results_container").setStyles("display: block;");
-
-            // update histories
-            updateSearchHistory("search");
-            if ($("replace_mode").value == 1) updateSearchHistory("replace");
-
-            // clear reset replace mode
-            if ($("replace_mode").value) $("replace_mode").value = 0;
-
-            ajaxRequest = false;
-        },
-        onCancel: function () {},
-    });
-};
-
-function updateSearchHistory(type) {
-    // set recognition for AJAX mode
-    let querystring = "checkform=ajax_get_" + type + "History";
-
-    // add CSRF token to request
-    if (typeof csrf_token !== "undefined") {
-        querystring += "&csrf_token=" + encodeURIComponent(csrf_token);
+    function updateHistory(type) {
+        var body = new FormData();
+        body.append("checkform", "ajax_get_" + type + "History");
+        body.append("csrf_token", el("csrf_token").value);
+        post(body)
+            .then(function (html) {
+                var box = el(type + "_history_box");
+                if (box) box.innerHTML = html;
+            })
+            .catch(function () {});
     }
 
-    // get update via AJAX
-    const historyAjaxUpdate = new Ajax(window.location.href, {
-        method: "post",
-        update: $(type + "_history_box"),
-        autoCancel: true,
-        evalScripts: false,
-        onComplete: function () {},
-        onCancel: function () {},
-    }).request(querystring);
-}
-
-// refresh time function
-const setTimer = function () {
-    if (ajaxRequest) {
-        // increment timer
-        time++;
-        $("time").setText(time / 10);
-    } else {
-        // stop timer
-        $clear(timer);
-        time = 0;
-    }
-};
-
-function triggerSubmitButtons() {
-    // set or remove active class depending if if the search string is empty
-    if ($("searchstring").value != "") $("submit").addClass("submit_active").removeClass("submit_passive");
-    else $("submit").addClass("submit_passive").removeClass("submit_active");
-}
-
-function checkboxSelector(id) {
-    // Search places
-    if (id == "search_place_selector") {
-        if ($(id).checked) {
-            $("search_place_DocAndTVV").checked = true;
-            $("search_place_Templates").checked = true;
-            $("search_place_TVs").checked = true;
-            $("search_place_Chunks").checked = true;
-            $("search_place_Snippets").checked = true;
-            $("search_place_Plugins").checked = true;
-            $("search_place_Modules").checked = true;
-        } else {
-            $("search_place_DocAndTVV").checked = false;
-            $("search_place_Templates").checked = false;
-            $("search_place_TVs").checked = false;
-            $("search_place_Chunks").checked = false;
-            $("search_place_Snippets").checked = false;
-            $("search_place_Plugins").checked = false;
-            $("search_place_Modules").checked = false;
-        }
+    function cancelSearch(event) {
+        event.preventDefault();
+        if (request) request.abort();
+        request = null;
+        stopTimer();
+        show("ajax_load_indicator", "none");
+        var container = el("results_container");
+        container.textContent = msg("search-canceled");
+        container.style.display = "block";
+        setText("results_info", "0");
     }
 
-    // Documents search in
-    if (id == "documents_search_in_selector") {
-        if ($(id).checked) {
-            $("df_id").checked = true;
-            $("pagetitle").checked = true;
-            $("longtitle").checked = true;
-            $("description").checked = true;
-            $("alias").checked = true;
-            $("introtext").checked = true;
-            $("menutitle").checked = true;
-            $("content").checked = true;
-            $("tvs").checked = true;
-        } else {
-            $("df_id").checked = false;
-            $("pagetitle").checked = false;
-            $("longtitle").checked = false;
-            $("description").checked = false;
-            $("alias").checked = false;
-            $("introtext").checked = false;
-            $("menutitle").checked = false;
-            $("content").checked = false;
-            $("tvs").checked = false;
-        }
+    // ---- sortable result tables (th.sortable, axis="number|string|date") ----
+
+    function sortKey(cell, type) {
+        if (!cell) return "";
+        var value = cell.hasAttribute("data-sort") ? cell.getAttribute("data-sort") : cell.textContent.trim();
+        if (type === "number" || type === "date") return parseFloat(value) || 0;
+        return value;
     }
 
-    // Resources search in
-    if (id == "resources_search_in_selector") {
-        if ($(id).checked) {
-            $("resources_id").checked = true;
-            $("resources_name").checked = true;
-            $("resources_description").checked = true;
-            $("resources_other").checked = true;
-        } else {
-            $("resources_id").checked = false;
-            $("resources_name").checked = false;
-            $("resources_description").checked = false;
-            $("resources_other").checked = false;
-        }
+    function sortBy(table, index, th) {
+        var direction = th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+        var type = th.getAttribute("axis") || "string";
+        table.querySelectorAll("thead th[aria-sort]").forEach(function (other) {
+            other.removeAttribute("aria-sort");
+        });
+        th.setAttribute("aria-sort", direction);
+
+        var body = table.tBodies[0];
+        var rows = Array.prototype.slice.call(body.rows);
+        var sign = direction === "ascending" ? 1 : -1;
+        rows.sort(function (a, b) {
+            var x = sortKey(a.cells[index], type);
+            var y = sortKey(b.cells[index], type);
+            if (typeof x === "string") return sign * x.localeCompare(y, undefined, { numeric: true });
+            return sign * (x - y);
+        });
+        rows.forEach(function (row) {
+            body.appendChild(row);
+        });
     }
-}
+
+    function makeSortable(table) {
+        if (!table.tHead || !table.tBodies.length) return;
+        Array.prototype.forEach.call(table.tHead.rows[0].cells, function (th, index) {
+            if (!th.classList.contains("sortable")) return;
+            th.tabIndex = 0;
+            th.addEventListener("click", function () {
+                sortBy(table, index, th);
+            });
+            th.addEventListener("keydown", function (event) {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    sortBy(table, index, th);
+                }
+            });
+        });
+    }
+
+    // ---- setup ----
+
+    function init(formElement) {
+        form = formElement;
+        if (!form) return;
+        request = null;
+        stopTimer();
+
+        el("searchstring").addEventListener("input", triggerSubmitButtons);
+        triggerSubmitButtons();
+
+        form.addEventListener("submit", function (event) {
+            event.preventDefault();
+            startSearch(false);
+        });
+        el("submit_replace").addEventListener("click", function () {
+            startSearch(true);
+        });
+        el("cancel_search").addEventListener("click", cancelSearch);
+
+        el("regular_expression").addEventListener("change", toggleRegExpLabel);
+        if (el("regular_expression").checked) toggleRegExpLabel();
+
+        form.addEventListener("change", function (event) {
+            var target = event.target;
+
+            // search / replace history: copy the chosen entry into its input
+            if (target.matches("select.history")) {
+                var input = el(target.getAttribute("data-target"));
+                if (input && target.value !== "") input.value = target.value;
+                triggerSubmitButtons();
+            }
+
+            // "all / none" checkboxes
+            var group = target.getAttribute("data-select-all");
+            if (group) {
+                form.querySelectorAll('input[data-group="' + group + '"]').forEach(function (box) {
+                    box.checked = target.checked;
+                });
+            }
+        });
+
+        // help icons: the text is in the title (tooltip); click shows it too
+        form.querySelectorAll("img.help").forEach(function (icon) {
+            icon.addEventListener("click", function () {
+                if (window.EvoDialog && typeof EvoDialog.alert === "function") EvoDialog.alert(icon.alt);
+                else window.alert(icon.alt);
+            });
+        });
+    }
+
+    return { init: init };
+})();

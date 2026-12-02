@@ -25,27 +25,12 @@ function printResultTabs($search, $searchOptions, $searchPlacesArray)
 {
     // if the search string is empty put message and return
     if (!$search['string']) {
-        $output = '<p class="empty">[+lang.search_empty+].</p>
-
-        <script type="text/javascript">
-            // refresh results head info
-            $("results_info").setText("No");
-            $("results_string").setStyles("display: none;");
-            $("time_info").setStyles("display: none;");
-            $("replace_info").setStyles("display: none;");
-        </script>';
-
-        return $output;
+        return '<div class="df-results" data-total="0" data-empty="1"><p class="empty">[+lang.search_empty+].</p></div>';
     }
 
-    // build tabs
-    $output = '
-        <div class="tab-pane" id="tabPaneResults">
-        <script type="text/javascript">var tpResults = null;
-            tpResults = new WebFXTabPane($("tabPaneResults"));
-        </script>';
-
+    $output = '';
     $resultsTotal = 0;
+    $results = [];
 
     // loop through tabs
     foreach ($searchPlacesArray as $tab) {
@@ -62,73 +47,34 @@ function printResultTabs($search, $searchOptions, $searchPlacesArray)
         if ($results[$id]['hits']) {
             $output .= '
             <!-- Tab: ' . $name . ' -->
-                <div class="tab-page" id="tab' . $id . '">
-                    <h2 class="tab">' . $name . ' (<span id="hits' . $id . '"></span>)</h2>' .
-                $results[$id]['html'] . '
-                    <script type="text/javascript">
-                        tpResults.addTabPage($("tab' . $id . '"));
-                        $("hits' . $id . '").setText("' . $results[$id]['hits'] . '");
-                    </script>
-                </div>';
+            <div class="tab-page" id="tab' . $id . '">
+                <h2 class="tab">' . $name . ' (' . (int)$results[$id]['hits'] . ')</h2>
+                ' . $results[$id]['html'] . '
+            </div>';
             $resultsTotal += $results[$id]['hits'];
         }
     }
 
     if ($resultsTotal == 0) {
-        $output .= '<p class="empty">[+lang.no_results+].</p>';
+        $output = '<p class="empty">[+lang.no_results+].</p>';
     } else { // print combined view
-
-        // set ID and name
         $id = "CombinedView";
         $name = "[+lang.combined_view+]";
-
-        // get results
         $results[$id] = printResultTables($id, $search, $searchOptions, $results, $searchPlacesArray);
 
         $output .= '
-        <!-- Tab: Combined View -->
-        <div class="tab-page" id="tab' . $id . '">
-            <h2 class="tab">' . $name . ' (<span id="hits' . $id . '"></span>)</h2>
-
-            ' . $results[$id]['html'] . '
-
-            <script type="text/javascript">
-                tpResults.addTabPage($("tab' . $id . '"));
-                $("hits' . $id . '").setText("' . $resultsTotal . '");
-            </script>
-        </div>';
+            <!-- Tab: Combined View -->
+            <div class="tab-page" id="tab' . $id . '">
+                <h2 class="tab">' . $name . ' (' . (int)$resultsTotal . ')</h2>
+                ' . $results[$id]['html'] . '
+            </div>';
+        $output = '<div class="tab-pane" id="tabPaneResults">' . $output . '</div>';
     }
 
-    $output .= '</div>';
-
-    // adapt results headline
-    $output .= '<script type="text/javascript">
-        $("results_string").setStyles("display: inline;");
-        $("results_info").setText("' . $resultsTotal . '");
-    </script>
-    ';
-
-    // adapt results headline if there was a string replace
-    if ($searchOptions['replace_mode']) {
-        $output .= '// refresh results head info
-            <script type="text/javascript">
-                $("replace_string").setText("' . $searchOptions['replace'] . '");
-                $("replace_info").setStyles("display: inline;");
-                if ($counter > 0) {
-                    // refresh doc tree in the left frame
-                    if (parent.tree) parent.tree.location.reload();
-                }
-            </script>';
-    } else {
-        $output .= '
-        <script type = "text/javascript">
-            // show replace info
-            $("replace_info") . setStyles("display: none;");
-        </script >';
-    }
-    return $output;
+    // the page script (js/functions.js) builds the tabs, the sortable tables
+    // and the results headline from these attributes
+    return '<div class="df-results" data-total="' . (int)$resultsTotal . '" data-replaced="' . ($searchOptions['replace_mode'] ? 1 : 0) . '">' . $output . '</div>';
 }
-
 
 function printResultTables($area, $search, $searchOptions, $results, $searchPlacesArray)
 {
@@ -155,7 +101,7 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
             // print table top
             if ($searchResultsArray) {
                 $output .= '
-                <table class="DocAndTVV" id="' . $area . '">
+                <table class="grid DocAndTVV" id="' . $area . '">
                     <thead>
                     <tr>
                         <th class="no align_right ' . $sortableClass . '" axis="number">#</th>
@@ -215,8 +161,8 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
                             <small>' . printDocumentBranch($searchResults['parentsArray']) . '</small>
                         </td>
                         <td class="longtitle">' . $searchResults['longtitle'] . '</td>
-                        <td class="createdon">' . $modx->toDateFormat($searchResults['createdon']) . '</td>
-                        <td class="editedon">' . $modx->toDateFormat($searchResults['editedon']) . '</td>';
+                        <td class="createdon" data-sort="' . (int)$searchResults['createdon'] . '">' . $modx->toDateFormat($searchResults['createdon']) . '</td>
+                        <td class="editedon" data-sort="' . (int)$searchResults['editedon'] . '">' . $modx->toDateFormat($searchResults['editedon']) . '</td>';
                     if ($search['string'] != "ALL") {
                         $output .= '
                         <td class="found_in">' . substr($searchResults['found_in'], 2) . '</td>';
@@ -240,16 +186,6 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
                 $output .= '
                 </tbody>
                 </table>';
-
-                if ($searchOptions['sortable_tables']) {
-                    $output .= '
-                    <script type="text/javascript">
-                        window.addEvent("domready", function () {
-                            // activate sortable table
-                            var DocAndTVV_Table = new sortableTable("' . $area . '");
-                        });
-                    </script>';
-                }
             }
             break;
 
@@ -267,7 +203,7 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
             // print table top
             if ($searchResultsArray) {
                 $output .= '
-                <table class="Resources" id="' . $area . '_table">
+                <table class="grid Resources" id="' . $area . '_table">
                 <thead>
                 <tr>
                     <th class="no align_right ' . $sortableClass . '" axis="number">#</th>
@@ -326,16 +262,6 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
                 $output .= '
                 </tbody>
                 </table>';
-
-                if ($searchOptions['sortable_tables']) {
-                    $output .= '
-                    <script type="text/javascript">
-                        window.addEvent("domready", function () {
-                            // activate sortable table
-                            var Resources_Table = new sortableTable("' . $area . '_table");
-                        });
-                    </script>';
-                }
             }
             break;
 
@@ -344,7 +270,7 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
 
             // print table top
             $output .= '
-            <table class="Resources" id="' . $area . '">
+            <table class="grid Resources" id="' . $area . '">
                 <thead>
                 <tr>
                     <th class="no align_right ' . $sortableClass . '" axis="number">#</th>
@@ -414,8 +340,8 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
                             <td class="type">' . $type . '</td>
                             <td class="name"><a href="' . $urlEdit . '" title="[+lang.edit+]">' . $name . '</a></td>
                             <td class="description">' . $description . '</td>
-                            <td class="createdon">' . $createdon . '</td>
-                            <td class="editedon">' . $editedon . '</td>';
+                            <td class="createdon" data-sort="' . (int)($searchResults['createdon'] ?? 0) . '">' . $createdon . '</td>
+                            <td class="editedon" data-sort="' . (int)($searchResults['editedon'] ?? 0) . '">' . $editedon . '</td>';
                         if ($search['string'] != "ALL") {
                             $output .= '<td class="found_in">' . substr($searchResults['found_in'], 2) . '</td>';
                         }
@@ -441,15 +367,6 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
             $output .= '
                 </tbody>
                 </table>';
-
-            if ($searchOptions['sortable_tables']) {
-                $output .= '<script type="text/javascript">
-                window.addEvent("domready", function () {
-                    // activate sortable table
-                    var CombinedView_Table = new sortableTable("' . $area . '");
-                });
-            </script>';
-            }
             break;
     }
 
@@ -824,7 +741,8 @@ function printDocumentBranch($parentsArray)
 function printHistory($type)
 {
     // print select box start
-    $output = array('<select id="' . $type . '_history" onchange="$(\'' . $type . 'string\').value=$(\'' . $type . '_history\').value;triggerSubmitButtons();">');
+    // js/functions.js copies the chosen entry into the input named by data-target
+    $output = array('<select id="' . $type . '_history" class="history" data-target="' . $type . 'string">');
 
     if (isset($_SESSION[$type . '_history'])) {
         // get and unique history
@@ -847,7 +765,7 @@ function printHistory($type)
         $output[] = '<option value="">[+lang.' . $type . '_history_filled+]</option>';
 
         foreach ($historyArray as $entry) {
-            $entry = htmlentities($entry, false, "UTF-8");
+            $entry = htmlspecialchars($entry, ENT_QUOTES, "UTF-8");
             if ($entry == "") {
                 continue;
             };
@@ -860,6 +778,22 @@ function printHistory($type)
     // print select box end
     $output[] = '</select>';
     return implode("\n", $output);
+}
+
+/**
+ * Upper bound of a date range: a date-only value (YYYY-MM-DD, as sent by
+ * <input type="date">) includes the whole day.
+ */
+function docfinderEndOfDay($value)
+{
+    $time = strtotime($value);
+    if ($time === false) {
+        return strtotime('now');
+    }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($value))) {
+        $time += 86399;
+    }
+    return $time;
 }
 
 ?>

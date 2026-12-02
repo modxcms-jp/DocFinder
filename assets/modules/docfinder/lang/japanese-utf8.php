@@ -91,4 +91,10 @@ $_lang['form_search_for'] = '<span id="results_string"> <strong id="search_strin
 $_lang['form_replace_with'] = '<span id="replace_info">replaced by &ldquo;<strong id="replace_string"></strong>&rdquo;</span>';
 $_lang['form_time'] = '<span id="time_info">(<span id="time">&ndash;</span> 秒)</span>';
 $_lang['cancel_search'] = 'Cancel search';
+$_lang['notice_replace_regexp'] = '置換は正規表現と組み合わせられません。';
+$_lang['notice_replace_operators'] = '置換は AND・OR・NOT と組み合わせられません。';
+$_lang['notice_replace_all'] = '置換は ALL と組み合わせられません。';
+$_lang['confirm_replace'] = '検索文字列をすべて置換文字列に置き換えますか？';
+$_lang['search_canceled'] = '検索を取り消しました。';
+$_lang['regexp_search'] = '正規表現で検索';
 $_lang['number_of_entries'] = '表示件数';
