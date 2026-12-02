@@ -43,12 +43,6 @@ if (file_exists(DF_BASE_PATH . 'lang/' . $modx->config['manager_language'] . '.p
 
 //error_reporting(E_ALL);
 
-// set PHP version
-$phpversion = intval(substr(phpversion(), 0, 1));
-
-// set timezoneZeitzone festlegen
-if ($phpversion > 4) date_default_timezone_set("Europe/Berlin");
-
 $options = array();
 $options['moduleversion'] = '1.7';
 $options['theme'] = $modx->config['manager_theme'];
