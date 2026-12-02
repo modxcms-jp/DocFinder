@@ -786,14 +786,13 @@ function printHistory($type)
  */
 function docfinderEndOfDay($value)
 {
+    $value = trim($value);
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+        // local 23:59:59 of that day (a day is not always 86400 seconds long)
+        $value .= ' 23:59:59';
+    }
     $time = strtotime($value);
-    if ($time === false) {
-        return strtotime('now');
-    }
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($value))) {
-        $time += 86399;
-    }
-    return $time;
+    return $time === false ? strtotime('now') : $time;
 }
 
 ?>

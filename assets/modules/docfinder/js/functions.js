@@ -149,7 +149,9 @@ var DocFinder = (function () {
                 container.style.display = "block";
             })
             .then(function () {
-                if (request === controller) request = null;
+                // a newer search may already be running: leave its indicator alone
+                if (request !== controller) return;
+                request = null;
                 show("ajax_load_indicator", "none");
             });
     }
