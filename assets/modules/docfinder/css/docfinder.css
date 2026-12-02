@@ -52,7 +52,9 @@ form#docfinder div.tab-page {
     padding-top: 8px;
     padding-bottom: 1px;
 
-    height: 70px;
+    /* grow with the content: a fixed height let the fields and the
+       buttons below overlap when the manager theme makes inputs taller */
+    min-height: 70px;
 }
 
 /* @end */

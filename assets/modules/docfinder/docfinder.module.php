@@ -46,6 +46,10 @@ if (file_exists(DF_BASE_PATH . 'lang/' . $modx->config['manager_language'] . '.p
 $options = array();
 $options['moduleversion'] = '1.7';
 $options['theme'] = $modx->config['manager_theme'];
+// evolution-jp 1.3+ needs the common manager CSS loaded before the theme's style.css
+$options['theme_stylesheets'] = function_exists('manager_theme_stylesheets')
+    ? manager_theme_stylesheets()
+    : '<link rel="stylesheet" type="text/css" href="media/style/' . $options['theme'] . '/style.css"/>';
 $options['modx_charset'] = $modx->config['modx_charset'];
 $options['dir'] = ($modx->config['manager_direction'] == 'rtl' ? 'rtl' : 'ltr');
 $options['module_id'] = (int)getv('id', 0);
