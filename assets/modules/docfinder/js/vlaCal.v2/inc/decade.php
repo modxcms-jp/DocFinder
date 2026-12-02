@@ -17,8 +17,8 @@
 		}
 	}
 
-	$y_ts		= $_POST["parent"] == "year" ? mktime(1, 1, 1, 1, 1, date("Y", $ts)) : ""; //Selected year timestamp
-	$m_ts		= $_POST["m_ts"];
+	$y_ts		= ($_POST["parent"] ?? "") == "year" ? mktime(1, 1, 1, 1, 1, date("Y", $ts)) : ""; //Selected year timestamp
+	$m_ts		= $_POST["m_ts"] ?? "";
 
 	$c_ts 		= mktime(1, 1, 1, 1, 1, date("Y"));	//Timestamp current year
 
