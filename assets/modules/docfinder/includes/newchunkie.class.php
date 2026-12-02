@@ -142,10 +142,10 @@ class newChunkie
         $this->depth = 0;
         // Basepath @FILE is prefixed with
         $this->options['basepath'] = MODX_BASE_PATH . $config['basepath'];
-        $this->options['maxdepth'] = (integer) $config['maxdepth'];
+        $this->options['maxdepth'] = (int) $config['maxdepth'];
 
-        $this->options['parseLazy'] = (boolean) $config['parseLazy'];
-        $this->options['profile'] = (boolean) $config['profile'];
+        $this->options['parseLazy'] = (bool) $config['parseLazy'];
+        $this->options['profile'] = (bool) $config['profile'];
         $this->tpl = $config['tpl'] !== '' ? $this->getTemplateChunk($config['tpl']) : '';
         $this->tplWrapper = $config['tplWrapper'] !== '' ? $this->getTemplateChunk($config['tplWrapper']) : '';
         $this->queue = $config['queue'];
@@ -394,11 +394,11 @@ class newChunkie
                 $placeholders = $this->getPlaceholders($queue);
                 foreach ($placeholders as $k => $v) {
                     $k = str_replace($key . '.', '', $k);
-                    $current->template = str_replace('[+' . $k . '+]', $v, $current->template);
+                    $current->template = str_replace('[+' . $k . '+]', (string)$v, $current->template);
                 }
             } else {
                 foreach ($placeholders as $k => $v) {
-                    $current->template = str_replace('[+' . $k . '+]', $v, $current->template);
+                    $current->template = str_replace('[+' . $k . '+]', (string)$v, $current->template);
                 }
             }
             // Replace remaining placeholders with key based placeholders

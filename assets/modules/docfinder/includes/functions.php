@@ -603,6 +603,7 @@ function getDocAndTVVResults($search, $searchOptions)
                 } else {
                     $searchResultsArray[$id]['found_in'] .= ", tv_" . $TV_Names[$TV_varID]['name'];
                 }
+                $searchResultsArray[$id]['parentsArray'] = $parents;
 
                 // replace
                 if ($searchOptions['replace_mode'] and $searchField != "id") replace($search['string'], $searchOptions['replace'], $TV_ID, 'value', $row['value'], $tableTV_Content);

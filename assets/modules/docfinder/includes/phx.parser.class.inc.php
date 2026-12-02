@@ -364,7 +364,9 @@ class PHxParser
                         $output = nl2br($output);
                         break;
                     case "date":
-                        $output = strftime($modifier_value[$i], 0 + $output);
+                        $output = method_exists($modx, 'mb_strftime')
+                            ? $modx->mb_strftime($modifier_value[$i], 0 + $output)
+                            : $this->strftimeCompat($modifier_value[$i], 0 + $output);
                         break;
                     case "set":
                         $c = $i + 1;
@@ -431,6 +433,34 @@ class PHxParser
     }
 
     // Event logging (debug)
+    // strftime() is deprecated since PHP 8.1: convert common strftime tokens to date()
+    function strftimeCompat($format, $timestamp)
+    {
+        if (PHP_VERSION_ID < 80100) {
+            return strftime($format, $timestamp);
+        }
+        $map = array(
+            '%a' => 'D', '%A' => 'l', '%d' => 'd', '%e' => 'j', '%j' => 'z', '%u' => 'N', '%w' => 'w',
+            '%U' => 'W', '%V' => 'W', '%W' => 'W', '%b' => 'M', '%B' => 'F', '%h' => 'M', '%m' => 'm',
+            '%y' => 'y', '%Y' => 'Y', '%G' => 'o', '%H' => 'H', '%k' => 'G', '%I' => 'h', '%l' => 'g',
+            '%M' => 'i', '%p' => 'A', '%P' => 'a', '%r' => 'h:i:s A', '%R' => 'H:i', '%S' => 's',
+            '%T' => 'H:i:s', '%z' => 'O', '%Z' => 'T', '%D' => 'm/d/y', '%F' => 'Y-m-d', '%s' => 'U',
+            '%n' => "\n", '%t' => "\t", '%%' => '%'
+        );
+        $out = '';
+        $len = strlen($format);
+        for ($i = 0; $i < $len; $i++) {
+            $tok = substr($format, $i, 2);
+            if ($format[$i] === '%' && isset($map[$tok])) {
+                $out .= date($map[$tok], $timestamp);
+                $i++;
+            } else {
+                $out .= $format[$i];
+            }
+        }
+        return $out;
+    }
+
     function createEventLog()
     {
         if ($this->console) {
@@ -455,7 +485,7 @@ class PHxParser
     {
         if ($this->debug) {
             $this->debugLog = true;
-            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . strftime("%H:%M:%S", time()) . "] " . $this->LogClean($string);
+            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . date('H:i:s') . "] " . $this->LogClean($string);
         }
     }
 
@@ -464,7 +494,7 @@ class PHxParser
     {
         if ($this->debug) {
             $this->debugLog = true;
-            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . strftime("%H:%M:%S", time()) . "] " . "  |--- Returns: <div style='margin: 10px;'>" . $this->LogClean($string) . "</div>";
+            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . date('H:i:s') . "] " . "  |--- Returns: <div style='margin: 10px;'>" . $this->LogClean($string) . "</div>";
         }
     }
 
