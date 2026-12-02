@@ -151,7 +151,7 @@ form#docfinder select#replace_history {
 /* @group Date options tab */
 
 form#docfinder p.date_range input.text {
-    width: 95px;
+    width: auto;
 }
 
 /* @end */
@@ -162,18 +162,9 @@ form#docfinder #submit {
     padding-top: 10px;
 }
 
-form#docfinder div.submit_passive a,
-form#docfinder div.submit_passive a img {
+/* no search string yet: the buttons look inactive */
+form#docfinder div.submit_passive button {
     opacity: 0.5;
-}
-
-form#docfinder div.submit_active a,
-form#docfinder div.submit_active a img {
-    opacity: 1.0;
-}
-
-form#docfinder a#submit_search input {
-    display: none;
 }
 
 /* @end */
@@ -254,22 +245,25 @@ div#results_container table td.align_center {
 
 /* @group Sortable Table */
 
+/* js/functions.js sorts by a click on th.sortable and sets aria-sort */
 div#results_container table th.sortable {
-    padding-left: 14px;
     cursor: pointer;
-    background: url(../js/sortableTable/images/icon-table-sort.png) no-repeat 3px 5px;
 }
 
-div#results_container table th.sortedASC {
-    background: url(../js/sortableTable/images/icon-table-sort-asc.png) no-repeat 2px 1px;
+div#results_container table th.sortable::after {
+    content: "\2195";
+    margin-left: 4px;
+    opacity: 0.35;
 }
 
-div#results_container table th.sortedDESC {
-    background: url(../js/sortableTable/images/icon-table-sort-desc.png) no-repeat 2px 7px;
+div#results_container table th[aria-sort="ascending"]::after {
+    content: "\25B2";
+    opacity: 1;
 }
 
-div#results_container table tr.altRow {
-    background-color: #f0f0f0;
+div#results_container table th[aria-sort="descending"]::after {
+    content: "\25BC";
+    opacity: 1;
 }
 
 /* @end */

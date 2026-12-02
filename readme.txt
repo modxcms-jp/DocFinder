@@ -6,7 +6,10 @@
         Ajax powered search and replace for the manager.
 
   Version:
-        1.7
+        1.8
+
+  Requires:
+        evolution-jp 1.3 or later (use Doc Finder 1.7 for older versions)
 
   Created by:
 	    Bogdan Günther (http://www.medianotions.de - bg@medianotions.de)
@@ -39,7 +42,7 @@
 
 	2. Open the Modules > Manage Modules in the manager.
 
-	3. Create a new module called Doc Finder 1.7.
+	3. Create a new module called Doc Finder 1.8.
 
 	4. Insert
 
@@ -65,6 +68,13 @@
 ---------------------------------------------------------------
 :: Changelog:
 ---------------------------------------------------------------
+
+	02-December-26 (1.8)
+		** Requires evolution-jp 1.3 or later: shown inside the manager shell (menu and resource tree stay visible).
+		-- The module outputs a fragment instead of a full HTML page and uses the shell's CSS and tabs.
+		-- Rewritten in plain JavaScript (fetch); MooTools, the sortable table script and the vlaCal date picker were removed.
+		-- Date ranges use <input type="date">; the end date includes the whole day.
+		-- AJAX requests check the manager's CSRF token.
 
 	05-June-16 (1.7)
 		-- Translateable

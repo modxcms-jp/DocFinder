@@ -91,4 +91,10 @@ $_lang['form_search_for'] = '<span id="results_string">for &ldquo;<strong id="se
 $_lang['form_replace_with'] = '<span id="replace_info">replaced by &ldquo;<strong id="replace_string"></strong>&rdquo;</span>';
 $_lang['form_time'] = '<span id="time_info">(<span id="time">&ndash;</span> seconds)</span>';
 $_lang['cancel_search'] = 'Cancel search';
+$_lang['notice_replace_regexp'] = 'The replace function can not be combined with regular expressions.';
+$_lang['notice_replace_operators'] = 'The replace function can not be combined with logic operators.';
+$_lang['notice_replace_all'] = 'The replace function can not be combined with the ALL operator.';
+$_lang['confirm_replace'] = 'Replace all instances of the search string with the replace string?';
+$_lang['search_canceled'] = 'Search canceled.';
+$_lang['regexp_search'] = 'RegExp search';
 $_lang['number_of_entries'] = 'Number of entries';

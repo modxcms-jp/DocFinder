@@ -7,7 +7,7 @@
 //         Ajax powered search and replace for the manager.
 //
 //   Version:
-//         1.7
+//         1.8
 //
 //   Created by:
 // 	    Bogdan Günther (http://www.medianotions.de - bg@medianotions.de)
@@ -44,17 +44,16 @@ if (file_exists(DF_BASE_PATH . 'lang/' . $modx->config['manager_language'] . '.p
 //error_reporting(E_ALL);
 
 $options = array();
-$options['moduleversion'] = '1.7';
+$options['moduleversion'] = '1.8';
 $options['theme'] = $modx->config['manager_theme'];
-// evolution-jp 1.3+ needs the common manager CSS loaded before the theme's style.css
-$options['theme_stylesheets'] = function_exists('manager_theme_stylesheets')
-    ? manager_theme_stylesheets()
-    : '<link rel="stylesheet" type="text/css" href="media/style/' . $options['theme'] . '/style.css"/>';
 $options['modx_charset'] = $modx->config['modx_charset'];
 $options['dir'] = ($modx->config['manager_direction'] == 'rtl' ? 'rtl' : 'ltr');
 $options['module_id'] = (int)getv('id', 0);
 $options['module_url'] = DF_PATH;
 $options['csrf_token'] = getCurrentCsrfToken();
+// cache-busting versions for the module's own CSS and JS (the manager shell loads the rest)
+$options['css_version'] = asset_version(DF_BASE_PATH . 'css/docfinder.css');
+$options['js_version'] = asset_version(DF_BASE_PATH . 'js/functions.js');
 
 
 
@@ -110,6 +109,10 @@ include(DF_BASE_PATH . 'includes/functions.php');
 
 // get and set post and session vars: form controls
 if (isset($_POST['checkform'])) $checkform = $_POST['checkform']; else $checkform = "load";
+if ($checkform !== 'load') {
+    // AJAX requests (search, replace, history) must carry the manager's CSRF token
+    checkCsrfToken();
+}
 if (isset($_POST['update_session'])) $update_session = $_POST['update_session']; else $update_session = 0;
 
 // get and set post and session vars: search places
@@ -156,11 +159,11 @@ if (isset($_POST['editedon_end'])) $searchOptions['editedon_end'] = $_POST['edit
 // set UNIX time for date ranges
 if ($searchOptions['createdon_start']) $searchOptions['createdon_start_time'] = strtotime($searchOptions['createdon_start']);
 else $searchOptions['createdon_start_time'] = strtotime("01.01.1970");
-if ($searchOptions['createdon_end']) $searchOptions['createdon_end_time'] = strtotime($searchOptions['createdon_end']);
+if ($searchOptions['createdon_end']) $searchOptions['createdon_end_time'] = docfinderEndOfDay($searchOptions['createdon_end']);
 else $searchOptions['createdon_end_time'] = strtotime("now");
 if ($searchOptions['editedon_start']) $searchOptions['editedon_start_time'] = strtotime($searchOptions['editedon_start']);
 else $searchOptions['editedon_start_time'] = strtotime("01.01.1970");
-if ($searchOptions['editedon_end']) $searchOptions['editedon_end_time'] = strtotime($searchOptions['editedon_end']);
+if ($searchOptions['editedon_end']) $searchOptions['editedon_end_time'] = docfinderEndOfDay($searchOptions['editedon_end']);
 else $searchOptions['editedon_end_time'] = strtotime("now");
 
 // get and set post and session vars: entries to show
@@ -189,6 +192,14 @@ foreach ($parentsArray as $parent) {
     $parent = trim($parent);
     if ($parent == "") continue;
     $search['parentsArray'][$parent] = $parent;
+}
+
+// values written into the form fields of the template
+$searchOptions['search'] = htmlspecialchars($search['string'], ENT_QUOTES, 'UTF-8');
+$searchOptions['parents'] = htmlspecialchars($search['parents'], ENT_QUOTES, 'UTF-8');
+foreach (array('createdon_start', 'createdon_end', 'editedon_start', 'editedon_end') as $dateField) {
+    // <input type="date"> only accepts YYYY-MM-DD
+    $searchOptions[$dateField . '_value'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $searchOptions[$dateField]) ? $searchOptions[$dateField] : '';
 }
 
 // set default values
@@ -279,7 +290,7 @@ $history = array(
 );
 $searchPlaces = array();
 foreach ($searchPlacesArray as $searchPlace) {
-    $searchPlaces[] = '<label><input type="checkbox" class="checkbox" name="search_place_' . $searchPlace['id'] . '" id="search_place_' . $searchPlace['id'] . '" ' . $searchOptions['search_place_' . $searchPlace['id']] . ' />' . $searchPlace['name'] . '</label>';
+    $searchPlaces[] = '<label><input type="checkbox" class="checkbox" data-group="places" name="search_place_' . $searchPlace['id'] . '" id="search_place_' . $searchPlace['id'] . '" ' . $searchOptions['search_place_' . $searchPlace['id']] . ' />' . $searchPlace['name'] . '</label>';
 }
 
 // separate responses for AJAX and normal page requests
