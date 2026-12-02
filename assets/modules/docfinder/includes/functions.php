@@ -143,9 +143,7 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
     }
 
     // set sortable class if sortable tables are enabled
-    if ($searchOptions['sortable_tables']) {
-        $sortableClass = "sortable";
-    };
+    $sortableClass = $searchOptions['sortable_tables'] ? 'sortable' : '';
 
     $output = '';
     switch ($area) {
@@ -371,7 +369,7 @@ function printResultTables($area, $search, $searchOptions, $results, $searchPlac
             $counter = 0;
             foreach ($searchPlacesArray as $section) {
                 // ger search results
-                $searchResultsArray = $results[$section['id']]['array'];
+                $searchResultsArray = $results[$section['id']]['array'] ?? [];
 
                 if ($searchResultsArray) {
                     foreach ($searchResultsArray as $searchResults) {
@@ -497,6 +495,7 @@ function getDocAndTVVResults($search, $searchOptions)
         if ($searchField == "createdon" or $searchField == "editedon") continue;
 
         // get SQL WHERE else continue
+        $sqlWhere = '';
         if ($search['string'] != "ALL") {
             $sqlWhere = getSqlWhere($search['string'], $searchField, $searchOptions);
             if (!$sqlWhere) continue;
@@ -537,7 +536,7 @@ function getDocAndTVVResults($search, $searchOptions)
                 $searchResultsArray[$id]['parentsArray'] = $parents;
 
                 // replace
-                if ($searchOptions['replace_mode'] and $searchField != "id") replace($search['string'], $searchOptions['replace'], $id, $searchField, $row[$searchField], $dbTable);
+                if ($searchOptions['replace_mode'] and $searchField != "id") replace($search['string'], $searchOptions['replace'], $id, $searchField, $row[$searchField], $dbTable, $searchOptions);
             }
         }
 
@@ -562,6 +561,7 @@ function getDocAndTVVResults($search, $searchOptions)
         $resultTVContent = $modx->db->query($sqlTVContent);
 
         // get rows TV names
+        $TV_Names = [];
         while ($row = $modx->fetchRow($resultTVNames)) {
             $id = $row['id'];
             $name = $row['name'];
@@ -599,13 +599,14 @@ function getDocAndTVVResults($search, $searchOptions)
                 $searchResultsArray[$id]['createdon'] = $document['createdon'];
                 $searchResultsArray[$id]['editedon'] = $document['editedon'];
                 if (!isset($searchResultsArray[$id]['found_in'])) {
-                    $searchResultsArray[$id]['found_in'] = "tv_" . $TV_Names[$TV_varID]['name'];
+                    $searchResultsArray[$id]['found_in'] = "tv_" . ($TV_Names[$TV_varID]['name'] ?? $TV_varID);
                 } else {
-                    $searchResultsArray[$id]['found_in'] .= ", tv_" . $TV_Names[$TV_varID]['name'];
+                    $searchResultsArray[$id]['found_in'] .= ", tv_" . ($TV_Names[$TV_varID]['name'] ?? $TV_varID);
                 }
+                $searchResultsArray[$id]['parentsArray'] = $parents;
 
                 // replace
-                if ($searchOptions['replace_mode'] and $searchField != "id") replace($search['string'], $searchOptions['replace'], $TV_ID, 'value', $row['value'], $tableTV_Content);
+                if ($searchOptions['replace_mode'] and $searchField != "id") replace($search['string'], $searchOptions['replace'], $TV_ID, 'value', $row['value'], $tableTV_Content, $searchOptions);
             }
         }
     }
@@ -651,6 +652,7 @@ function getResourcesResults($area, $search, $searchOptions)
         if (!$searchOptions['resources_other'] and $searchField != "id" and $searchField != "name" and $searchField != "templatename" and $searchField != "description") continue;
 
         // get SQL WHERE else continue
+        $sqlWhere = '';
         if ($search['string'] != "ALL") {
             $sqlWhere = getSqlWhere($search['string'], $searchField, $searchOptions);
             if (!$sqlWhere) continue;
@@ -677,7 +679,7 @@ function getResourcesResults($area, $search, $searchOptions)
             }
 
             // replace
-            if ($searchOptions['replace_mode'] and $searchField != "id") replace($search['string'], $searchOptions['replace'], $id, $searchField, $row[$searchField], $dbTable);
+            if ($searchOptions['replace_mode'] and $searchField != "id") replace($search['string'], $searchOptions['replace'], $id, $searchField, $row[$searchField], $dbTable, $searchOptions);
 
             // jump to next row array key
             next($row);
@@ -687,12 +689,14 @@ function getResourcesResults($area, $search, $searchOptions)
     return $searchResultsArray;
 }
 
-function replace($searchString, $replaceString, $id, $searchFieldName, $searchFieldString, $table)
+function replace($searchString, $replaceString, $id, $searchFieldName, $searchFieldString, $table, $searchOptions = [])
 {
-    global $modx, $searchOptions;
+    global $modx;
+
+    $searchFieldString = (string)$searchFieldString;
 
     // take care of case _in_sensitive searches and do the PHP string replace
-    if ($searchOptions['case_sensitive']) $searchFieldStringReplaced = str_replace($searchString, $replaceString, $searchFieldString);
+    if (!empty($searchOptions['case_sensitive'])) $searchFieldStringReplaced = str_replace($searchString, $replaceString, $searchFieldString);
     else $searchFieldStringReplaced = str_ireplace($searchString, $replaceString, $searchFieldString);
 
     $searchFieldStringReplaced = $modx->db->escape($searchFieldStringReplaced);

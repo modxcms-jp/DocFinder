@@ -364,7 +364,9 @@ class PHxParser
                         $output = nl2br($output);
                         break;
                     case "date":
-                        $output = strftime($modifier_value[$i], 0 + $output);
+                        $output = method_exists($modx, 'mb_strftime')
+                            ? $modx->mb_strftime($modifier_value[$i], 0 + $output)
+                            : $this->strftimeCompat($modifier_value[$i], 0 + $output);
                         break;
                     case "set":
                         $c = $i + 1;
@@ -431,6 +433,55 @@ class PHxParser
     }
 
     // Event logging (debug)
+    // strftime() is deprecated since PHP 8.1: convert common strftime tokens to date()
+    function strftimeCompat($format, $timestamp)
+    {
+        if (PHP_VERSION_ID < 80100) {
+            return strftime($format, $timestamp);
+        }
+        $map = array(
+            '%a' => 'D', '%A' => 'l', '%d' => 'd', '%u' => 'N', '%w' => 'w',
+            '%V' => 'W', '%b' => 'M', '%B' => 'F', '%h' => 'M', '%m' => 'm',
+            '%y' => 'y', '%Y' => 'Y', '%G' => 'o', '%H' => 'H', '%I' => 'h',
+            '%M' => 'i', '%p' => 'A', '%P' => 'a', '%r' => 'h:i:s A', '%R' => 'H:i', '%S' => 's',
+            '%T' => 'H:i:s', '%z' => 'O', '%Z' => 'T', '%D' => 'm/d/y', '%F' => 'Y-m-d', '%s' => 'U',
+            '%n' => "\n", '%t' => "\t", '%%' => '%'
+        );
+        $out = '';
+        $len = strlen($format);
+        for ($i = 0; $i < $len; $i++) {
+            $tok = substr($format, $i, 2);
+            if ($format[$i] !== '%') {
+                $out .= $format[$i];
+                continue;
+            }
+            $yday = (int)date('z', $timestamp);
+            $wday = (int)date('w', $timestamp);
+            if (isset($map[$tok])) {
+                $out .= date($map[$tok], $timestamp);
+                $i++;
+            } elseif ($tok === '%j') {
+                $out .= sprintf('%03d', $yday + 1);
+                $i++;
+            } elseif ($tok === '%U') {
+                // week number, first Sunday as the first day of week 01
+                $out .= sprintf('%02d', intdiv($yday + 7 - $wday, 7));
+                $i++;
+            } elseif ($tok === '%W') {
+                // week number, first Monday as the first day of week 01
+                $out .= sprintf('%02d', intdiv($yday + 7 - ($wday + 6) % 7, 7));
+                $i++;
+            } elseif ($tok === '%e' || $tok === '%k' || $tok === '%l') {
+                // space-padded day / 24h hour / 12h hour
+                $out .= sprintf('%2d', date(array('%e' => 'j', '%k' => 'G', '%l' => 'g')[$tok], $timestamp));
+                $i++;
+            } else {
+                $out .= $format[$i];
+            }
+        }
+        return $out;
+    }
+
     function createEventLog()
     {
         if ($this->console) {
@@ -455,7 +506,7 @@ class PHxParser
     {
         if ($this->debug) {
             $this->debugLog = true;
-            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . strftime("%H:%M:%S", time()) . "] " . $this->LogClean($string);
+            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . date('H:i:s') . "] " . $this->LogClean($string);
         }
     }
 
@@ -464,7 +515,7 @@ class PHxParser
     {
         if ($this->debug) {
             $this->debugLog = true;
-            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . strftime("%H:%M:%S", time()) . "] " . "  |--- Returns: <div style='margin: 10px;'>" . $this->LogClean($string) . "</div>";
+            $this->console[] = (count($this->console) + 1 - $this->curPass) . " [" . date('H:i:s') . "] " . "  |--- Returns: <div style='margin: 10px;'>" . $this->LogClean($string) . "</div>";
         }
     }
 
