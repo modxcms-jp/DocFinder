@@ -440,9 +440,9 @@ class PHxParser
             return strftime($format, $timestamp);
         }
         $map = array(
-            '%a' => 'D', '%A' => 'l', '%d' => 'd', '%e' => 'j', '%j' => 'z', '%u' => 'N', '%w' => 'w',
-            '%U' => 'W', '%V' => 'W', '%W' => 'W', '%b' => 'M', '%B' => 'F', '%h' => 'M', '%m' => 'm',
-            '%y' => 'y', '%Y' => 'Y', '%G' => 'o', '%H' => 'H', '%k' => 'G', '%I' => 'h', '%l' => 'g',
+            '%a' => 'D', '%A' => 'l', '%d' => 'd', '%u' => 'N', '%w' => 'w',
+            '%V' => 'W', '%b' => 'M', '%B' => 'F', '%h' => 'M', '%m' => 'm',
+            '%y' => 'y', '%Y' => 'Y', '%G' => 'o', '%H' => 'H', '%I' => 'h',
             '%M' => 'i', '%p' => 'A', '%P' => 'a', '%r' => 'h:i:s A', '%R' => 'H:i', '%S' => 's',
             '%T' => 'H:i:s', '%z' => 'O', '%Z' => 'T', '%D' => 'm/d/y', '%F' => 'Y-m-d', '%s' => 'U',
             '%n' => "\n", '%t' => "\t", '%%' => '%'
@@ -451,8 +451,29 @@ class PHxParser
         $len = strlen($format);
         for ($i = 0; $i < $len; $i++) {
             $tok = substr($format, $i, 2);
-            if ($format[$i] === '%' && isset($map[$tok])) {
+            if ($format[$i] !== '%') {
+                $out .= $format[$i];
+                continue;
+            }
+            $yday = (int)date('z', $timestamp);
+            $wday = (int)date('w', $timestamp);
+            if (isset($map[$tok])) {
                 $out .= date($map[$tok], $timestamp);
+                $i++;
+            } elseif ($tok === '%j') {
+                $out .= sprintf('%03d', $yday + 1);
+                $i++;
+            } elseif ($tok === '%U') {
+                // week number, first Sunday as the first day of week 01
+                $out .= sprintf('%02d', intdiv($yday + 7 - $wday, 7));
+                $i++;
+            } elseif ($tok === '%W') {
+                // week number, first Monday as the first day of week 01
+                $out .= sprintf('%02d', intdiv($yday + 7 - ($wday + 6) % 7, 7));
+                $i++;
+            } elseif ($tok === '%e' || $tok === '%k' || $tok === '%l') {
+                // space-padded day / 24h hour / 12h hour
+                $out .= sprintf('%2d', date(array('%e' => 'j', '%k' => 'G', '%l' => 'g')[$tok], $timestamp));
                 $i++;
             } else {
                 $out .= $format[$i];
